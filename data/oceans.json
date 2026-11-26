@@ -1,0 +1,18 @@
+[
+  { "n": "NORTH ATLANTIC\nOCEAN", "lat": 32.0, "lon": -42.0, "rk": 1 },
+  { "n": "SOUTH ATLANTIC\nOCEAN", "lat": -24.0, "lon": -18.0, "rk": 1 },
+  { "n": "NORTH PACIFIC\nOCEAN", "lat": 28.0, "lon": -155.0, "rk": 1 },
+  { "n": "SOUTH PACIFIC\nOCEAN", "lat": -24.0, "lon": -130.0, "rk": 1 },
+  { "n": "INDIAN\nOCEAN", "lat": -16.0, "lon": 76.0, "rk": 1 },
+  { "n": "ARCTIC OCEAN", "lat": 78.0, "lon": 10.0, "rk": 2 },
+  { "n": "SOUTHERN OCEAN", "lat": -62.0, "lon": 40.0, "rk": 2 },
+  { "n": "Mediterranean Sea", "lat": 35.5, "lon": 18.0, "rk": 3 },
+  { "n": "Arabian Sea", "lat": 15.0, "lon": 64.0, "rk": 3 },
+  { "n": "Bay of Bengal", "lat": 14.5, "lon": 88.5, "rk": 3 },
+  { "n": "Caribbean Sea", "lat": 15.0, "lon": -75.0, "rk": 3 },
+  { "n": "Gulf of Mexico", "lat": 25.0, "lon": -90.0, "rk": 3 },
+  { "n": "South China Sea", "lat": 14.0, "lon": 114.0, "rk": 3 },
+  { "n": "Red Sea", "lat": 20.5, "lon": 38.5, "rk": 4 },
+  { "n": "North Sea", "lat": 56.5, "lon": 3.5, "rk": 4 },
+  { "n": "Coral Sea", "lat": -18.0, "lon": 156.0, "rk": 4 }
+]

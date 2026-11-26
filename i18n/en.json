@@ -1,0 +1,21 @@
+{
+  "plugin.name": "Skywatch",
+  "bar.tooltipIdle": "Skywatch · Live flight globe",
+  "bar.tooltipCount": {
+    "one": "Skywatch · %1 live aircraft",
+    "other": "Skywatch · %1 live aircraft"
+  },
+  "header.flights": {
+    "one": "%1 flight",
+    "other": "%1 flights"
+  },
+  "header.loading": "Scanning…",
+  "header.refresh": "Refresh live flights (r)",
+  "header.close": "Close (Esc)",
+  "feed.world": "World",
+  "country.clearFilter": "All countries",
+  "map.zoomIn": "Zoom in (+)",
+  "map.zoomOut": "Zoom out (-)",
+  "map.resetView": "Reset globe (0)",
+  "error.network": "Unable to reach live flight feed"
+}
