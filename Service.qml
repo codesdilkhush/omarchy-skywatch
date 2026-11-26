@@ -6,8 +6,7 @@ import qs.Commons as Commons
 import "Model.js" as Model
 
 // Session-wide flight data service for Skywatch.
-// Uses OpenSky Network for worldwide country-by-country coverage and adsb.lol
-// for military enrichment and route lookup, with instant XDG disk cache.
+// Delegates HTTP fetching and atomic caching to backend.py (Python stdlib only).
 Item {
   id: root
   width: 0
@@ -46,11 +45,10 @@ Item {
 
   signal openRequested(string action)
 
+  readonly property string pluginDir: String(Qt.resolvedUrl(".")).replace(/^file:\/\//, "").replace(/\/$/, "")
   readonly property string homeDir: Quickshell.env("HOME") || "/tmp"
   readonly property string cacheBase: Quickshell.env("XDG_CACHE_HOME") || (homeDir + "/.cache")
-  readonly property string cacheDir: cacheBase + "/codesdilkhush.skywatch"
-  readonly property string cachePath: cacheDir + "/flights.json"
-  property bool cacheDirReady: false
+  readonly property string cachePath: cacheBase + "/codesdilkhush.skywatch/flights.json"
 
   readonly property string activeHex: selectedHex || hoveredHex
 
@@ -69,19 +67,6 @@ Item {
       if (allAircraft[j].hex === activeHex) return allAircraft[j]
     }
     return null
-  }
-
-  Component.onCompleted: {
-    mkdirProc.command = ["mkdir", "-p", "-m", "700", cacheDir]
-    mkdirProc.running = true
-  }
-
-  Process {
-    id: mkdirProc
-    running: false
-    onExited: function(exitCode) {
-      if (exitCode === 0) root.cacheDirReady = true
-    }
   }
 
   FileView {
@@ -112,20 +97,6 @@ Item {
         }
       } catch (e) { }
     }
-  }
-
-  function saveCache() {
-    if (!cacheDirReady || allAircraft.length === 0) return
-    try {
-      var payload = {
-        savedAt: root.lastUpdated || Date.now(),
-        feedMode: root.feedMode,
-        totalCount: root.totalCount,
-        countryStats: root.countryStats,
-        ac: root.allAircraft
-      }
-      cacheFile.setText(JSON.stringify(payload))
-    } catch (e) { }
   }
 
   function applyWidgetSettings(s) {
@@ -178,118 +149,61 @@ Item {
     refresh()
   }
 
-  property int _serial: 0
-  property var _slotData: ["", ""]
-  property var _slotDone: [false, false]
-  property int _pendingCount: 0
-
-  function startWorker(proc, slotIdx, url) {
-    proc.serial = _serial
-    proc.slotIdx = slotIdx
-    proc.rawOut = ""
-    proc.exitedFlag = false
-    proc.streamFlag = false
-    proc.command = [
-      "curl", "-fsS",
-      "--max-time", "12",
-      "--connect-timeout", "5",
-      "--proto", "=https",
-      "--proto-redir", "=https",
-      "--max-filesize", "4194304",
-      url
-    ]
-    proc.running = true
-  }
+  property int _fetchSerial: 0
 
   function refresh() {
-    if (proc0.running || proc1.running) return
-    _serial += 1
-    _slotData = ["", ""]
-    _slotDone = [false, false]
+    if (fetchProc.running) return
+    _fetchSerial += 1
     loading = true
     error = ""
+    fetchProc.serial = _fetchSerial
+    fetchProc.rawOut = ""
+    fetchProc.exitedFlag = false
+    fetchProc.streamFlag = false
+    fetchProc.command = ["python3", "-I", "-B", pluginDir + "/backend.py", "fetch", feedMode]
+    fetchProc.running = true
+  }
 
-    if (feedMode === "mil" || feedMode === "ladd" || feedMode === "pia") {
-      var urls = Model.buildFeedUrls(feedMode, 0, 0, 250, "", "auto")
-      _pendingCount = 1
-      _slotDone = [false, true]
-      startWorker(proc0, 0, urls[0])
+  function handleFetchResult(serial, rawText) {
+    if (serial !== _fetchSerial) return
+    loading = false
+    var parsed = null
+    try { parsed = JSON.parse(rawText || "") } catch (e) { parsed = null }
+    if (parsed && parsed.ok === true && Array.isArray(parsed.allAircraft)) {
+      root.allAircraft = parsed.allAircraft
+      root.aircraft = Array.isArray(parsed.aircraft)
+        ? parsed.aircraft
+        : Model.sampleBalanced(parsed.allAircraft, Model.MAX_AIRCRAFT)
+      root.totalCount = Number(parsed.totalCount) || parsed.allAircraft.length
+      root.countryStats = parsed.countryStats && typeof parsed.countryStats === "object"
+        ? parsed.countryStats
+        : ({})
+      root.lastUpdated = Number(parsed.savedAt) || Date.now()
+      root.error = ""
       return
     }
-
-    _pendingCount = 2
-    startWorker(proc0, 0, "https://opensky-network.org/api/states/all")
-    startWorker(proc1, 1, "https://api.adsb.lol/v2/mil")
-  }
-
-  function finishSlot(serial, slotIdx, textOut) {
-    if (serial !== _serial) return
-    if (_slotDone[slotIdx]) return
-    _slotDone[slotIdx] = true
-    _slotData[slotIdx] = textOut || ""
-    _pendingCount = Math.max(0, _pendingCount - 1)
-
-    if (_pendingCount === 0) {
-      root.loading = false
-      var combined = _slotData.filter(function(s) { return s.length > 0 }).join(Model.SPLIT_MARKER)
-      if (combined) {
-        var res = Model.mergeAircraftWithStats(combined, Model.MAX_AIRCRAFT)
-        if (res.allAircraft.length > 0) {
-          root.allAircraft = res.allAircraft
-          root.aircraft = res.aircraft
-          root.totalCount = res.totalCount
-          root.countryStats = res.countryStats
-          root.lastUpdated = Date.now()
-          root.error = ""
-          saveCache()
-          return
-        }
-      }
-      if (root.allAircraft.length === 0) {
-        root.error = "network"
-      }
+    if (root.allAircraft.length === 0) {
+      root.error = "network"
     }
   }
 
   Process {
-    id: proc0
+    id: fetchProc
     property int serial: 0
-    property int slotIdx: 0
     property string rawOut: ""
     property bool exitedFlag: false
     property bool streamFlag: false
     running: false
     stdout: StdioCollector {
       onStreamFinished: {
-        proc0.rawOut = text || ""
-        proc0.streamFlag = true
-        if (proc0.exitedFlag) root.finishSlot(proc0.serial, proc0.slotIdx, proc0.rawOut)
+        fetchProc.rawOut = text || ""
+        fetchProc.streamFlag = true
+        if (fetchProc.exitedFlag) root.handleFetchResult(fetchProc.serial, fetchProc.rawOut)
       }
     }
     onExited: {
-      proc0.exitedFlag = true
-      if (proc0.streamFlag) root.finishSlot(proc0.serial, proc0.slotIdx, proc0.rawOut)
-    }
-  }
-
-  Process {
-    id: proc1
-    property int serial: 0
-    property int slotIdx: 1
-    property string rawOut: ""
-    property bool exitedFlag: false
-    property bool streamFlag: false
-    running: false
-    stdout: StdioCollector {
-      onStreamFinished: {
-        proc1.rawOut = text || ""
-        proc1.streamFlag = true
-        if (proc1.exitedFlag) root.finishSlot(proc1.serial, proc1.slotIdx, proc1.rawOut)
-      }
-    }
-    onExited: {
-      proc1.exitedFlag = true
-      if (proc1.streamFlag) root.finishSlot(proc1.serial, proc1.slotIdx, proc1.rawOut)
+      fetchProc.exitedFlag = true
+      if (fetchProc.streamFlag) root.handleFetchResult(fetchProc.serial, fetchProc.rawOut)
     }
   }
 
@@ -305,45 +219,53 @@ Item {
     routeLoading = true
     routeProc.targetKey = cacheKey
     routeProc.targetHex = ac.hex
-    var payload = JSON.stringify({
-      planes: [{ callsign: ac.callsign, lat: Number(ac.lat.toFixed(3)), lng: Number(ac.lon.toFixed(3)) }]
-    })
+    routeProc.rawOut = ""
+    routeProc.exitedFlag = false
+    routeProc.streamFlag = false
     routeProc.command = [
-      "curl", "-fsS",
-      "--max-time", "5",
-      "--connect-timeout", "3",
-      "--proto", "=https",
-      "--proto-redir", "=https",
-      "--max-filesize", "262144",
-      "-X", "POST",
-      "-H", "Content-Type: application/json",
-      "--data-raw", payload,
-      "https://api.adsb.lol/api/0/routeset"
+      "python3", "-I", "-B", pluginDir + "/backend.py", "route",
+      ac.callsign, String(ac.lat.toFixed(3)), String(ac.lon.toFixed(3))
     ]
     routeProc.running = true
+  }
+
+  function handleRouteResult(targetKey, targetHex, rawText) {
+    var parsed = null
+    try {
+      var obj = JSON.parse(rawText || "")
+      parsed = obj && obj.route ? obj.route : null
+    } catch (e) { parsed = null }
+    var next = Object.assign({}, root.routeCache)
+    if (Object.keys(next).length > 120) next = ({})
+    next[targetKey] = parsed
+    root.routeCache = next
+    if (root.activeHex === targetHex) {
+      root.activeRoute = parsed
+      root.routeLoading = false
+    }
   }
 
   Process {
     id: routeProc
     property string targetKey: ""
     property string targetHex: ""
+    property string rawOut: ""
+    property bool exitedFlag: false
+    property bool streamFlag: false
     running: false
     stdout: StdioCollector {
       onStreamFinished: {
-        var parsed = Model.parseRoutesetResponse(text || "")
-        var next = Object.assign({}, root.routeCache)
-        if (Object.keys(next).length > 120) next = ({})
-        next[routeProc.targetKey] = parsed
-        root.routeCache = next
-        if (root.activeHex === routeProc.targetHex) {
-          root.activeRoute = parsed
-          root.routeLoading = false
+        routeProc.rawOut = text || ""
+        routeProc.streamFlag = true
+        if (routeProc.exitedFlag) {
+          root.handleRouteResult(routeProc.targetKey, routeProc.targetHex, routeProc.rawOut)
         }
       }
     }
-    onExited: function(exitCode) {
-      if (exitCode !== 0 && root.activeHex === routeProc.targetHex) {
-        root.routeLoading = false
+    onExited: {
+      routeProc.exitedFlag = true
+      if (routeProc.streamFlag) {
+        root.handleRouteResult(routeProc.targetKey, routeProc.targetHex, routeProc.rawOut)
       }
     }
   }

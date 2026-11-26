@@ -1,6 +1,6 @@
 # Skywatch for Omarchy
 
-Live global and country-wise flight records on a rotatable 3D globe in your Omarchy status bar, powered by [OpenSky Network](https://opensky-network.org/) and [adsb.lol](https://adsb.lol/) (no API key required).
+Live global and country-wise flight records on a rotatable 3D globe in your Omarchy status bar, powered by [OpenSky Network](https://opensky-network.org/) and [adsb.lol](https://adsb.lol/) (no API key or external libraries required).
 
 ![Skywatch preview](preview.png)
 
@@ -8,16 +8,16 @@ Live global and country-wise flight records on a rotatable 3D globe in your Omar
 
 - **Rotatable 3D Globe** — Drag to rotate with smooth momentum, scroll or use `+` / `-` to zoom, with country border lines, country names, graticule grid, Equator/Tropics, and ocean & sea details.
 - **Whole-Country Selection** — Click any country on the globe (e.g., India, United States, France) to highlight the entire country and display all live flights across that whole country (both in its airspace and registered to it), or double-click a country to zoom right into it.
-- **Global Live Data & Disk Cache** — Opens with worldwide live traffic across every country via OpenSky Network (`states/all`) enriched with `adsb.lol` military data and cached locally in `~/.cache/codesdilkhush.skywatch/flights.json` for instant reopening.
+- **Global Live Data & Disk Cache** — Opens with worldwide live traffic across every country via OpenSky Network (`states/all`) enriched with `adsb.lol` military data and cached atomically in `~/.cache/codesdilkhush.skywatch/flights.json` for instant reopening.
 - **Altitude-Colored Flight Icons** — Live aircraft plotted at their real-time coordinates and headings, color-coded by altitude from orange (low) through green and blue to purple (high).
 - **Hover & Click Telemetry Pop-ups** — Hover or click any aircraft icon to show a compact pop-up with callsign, country, aircraft type, route (when available), altitude, ground speed, heading, vertical rate, registration, and squawk.
 
 ## Requirements
 
 - Omarchy 4 (Quattro) or later (`omarchy-shell`)
-- `curl` (included with Omarchy)
+- `python3` (included by default with Omarchy; uses only the Python standard library)
 
-No API key, Python package, or extra Qt module is required.
+No API key, Node.js, external Python packages, or extra Qt modules are required.
 
 ## Install
 
@@ -59,14 +59,14 @@ o.bind("SUPER + SHIFT + F", "Skywatch", "omarchy-shell codesdilkhush.skywatch to
 
 ## Network & Privacy Disclosure
 
-- Connects only to fixed `https://opensky-network.org/api/states/all` and `https://api.adsb.lol/...` endpoints via `curl` over HTTPS.
+- Connects only to fixed `https://opensky-network.org/api/states/all` and `https://api.adsb.lol/...` endpoints using Python's standard library (`urllib.request` with TLS verification).
 - Caches the latest aircraft snapshot locally under `~/.cache/codesdilkhush.skywatch/flights.json` for instant startup.
 - Auto-refresh runs only while the globe popup is open unless you explicitly enable **Background bar refresh** in the bar widget settings.
 
 ## Testing
 
 ```bash
-node --test tests/model.test.mjs
+python3 -m unittest discover -s tests -v
 omarchy plugin validate .
 ```
 
